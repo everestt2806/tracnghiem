@@ -1,0 +1,3 @@
+# Tài liệu gốc, không đưa lên repo
+*.pdf
+__pycache__/
