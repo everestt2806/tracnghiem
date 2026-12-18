@@ -170,6 +170,36 @@ body[data-view="quiz"] .site { display: none; }
 .switch input:checked + .track::after { transform: translateX(16px); }
 .switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
 
+.crumb {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-left: -4px;
+  font-size: 14px; font-weight: 500; color: var(--ink-2);
+}
+.crumb svg { width: 16px; height: 16px; }
+.crumb:hover { color: var(--ink); }
+
+.subjects { display: grid; gap: 12px; margin-top: 28px; }
+.subject {
+  display: flex; align-items: center; gap: 18px;
+  padding: 20px 20px 20px 22px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: border-color .15s, transform .15s var(--ease);
+}
+.subject:hover { border-color: var(--line-2); transform: translateY(-1px); }
+.subject-mark {
+  display: grid; place-items: center; flex: none;
+  width: 56px; height: 56px; border-radius: 12px;
+  background: var(--primary-soft); color: var(--primary);
+  font-size: 14px; font-weight: 700; letter-spacing: .02em;
+}
+.subject-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.subject-body h2 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.subject-meta { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.subject-progress { margin-top: 8px; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.subject-progress b { color: var(--ink); font-weight: 600; }
+.subject .meter { max-width: 320px; }
+.subject .chev { color: var(--ink-3); }
+
 .chapter { padding-top: 36px; }
 .chapter-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding-bottom: 12px; }
 .chapter-head .ch-no { font-size: 14px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -224,7 +254,17 @@ body[data-view="quiz"] .site { display: none; }
 .qmeta { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .qmeta .qpos b { color: var(--ink); font-size: 15px; }
 .stem { margin-top: 12px; font-size: 18px; line-height: 1.6; font-weight: 500; text-wrap: pretty; }
-.stem:focus { outline: none; }
+
+/* figures, tables and equations inside question text */
+.fig { margin: 14px 0 4px; }
+.fig img { display: block; width: 100%; max-width: 420px; height: auto; filter: var(--formula); }
+.table-wrap { overflow-x: auto; margin: 12px 0 4px; }
+table.data { border-collapse: collapse; font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; }
+table.data th, table.data td { padding: 6px 12px; border: 1px solid var(--line-2); text-align: right; white-space: nowrap; }
+table.data th { background: var(--surface-2); font-weight: 600; }
+table.data th:first-child, table.data td:first-child { text-align: left; }
+math { font-size: 1.08em; }
+.opt-text math { font-size: 1.12em; math-style: normal; }
 
 .options { display: grid; gap: 10px; margin-top: 20px; }
 .opt {
@@ -260,8 +300,10 @@ body[data-view="quiz"] .site { display: none; }
 img.formula { display: block; max-width: 100%; height: auto; filter: var(--formula); }
 .formula-box { overflow-x: auto; }
 
-.feedback { min-height: 26px; margin-top: 16px; font-weight: 500; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.feedback { min-height: 26px; margin-top: 16px; font-weight: 500; font-size: 15px; display: flex; flex-direction: column; gap: 4px; }
+.feedback .fb-main { display: flex; align-items: center; gap: 8px; }
 .feedback svg { width: 18px; height: 18px; stroke-width: 2.5; }
+.feedback .fb-note { font-size: 13px; font-weight: 400; color: var(--ink-2); }
 .feedback.ok { color: var(--ok); }
 .feedback.bad { color: var(--bad); }
 
@@ -351,6 +393,9 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
   .overview > div:nth-child(3) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
   .quick { grid-template-columns: 1fr; }
   .chapter-head .ch-meta { margin-left: 0; width: 100%; }
+  .subject { gap: 14px; padding: 16px; }
+  .subject-mark { width: 44px; height: 44px; font-size: 13px; }
+  .subject-body h2 { font-size: 18px; }
   .sets { grid-template-columns: 1fr 1fr; }
 
   .qcard { margin-top: 14px; padding: 18px 16px; border-radius: 12px; }

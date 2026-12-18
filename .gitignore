@@ -1,3 +1,4 @@
 # Tài liệu gốc, không đưa lên repo
 *.pdf
+*.docx
 __pycache__/

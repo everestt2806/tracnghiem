@@ -1,7 +1,6 @@
 (() => {
   'use strict';
 
-  const DATA = window.QUIZ_DATA;
   const SET_SIZE = 25;          // target questions per lesson
   const RANDOM_SIZE = 30;
   const LETTERS = ['A', 'B', 'C', 'D'];
@@ -20,59 +19,27 @@
     set(key, value) {
       try { localStorage.setItem('tn:v1:' + key, JSON.stringify(value)); } catch { /* private mode */ }
     },
-  };
-
-  const stats = store.get('stats', { q: {}, sets: {} });      // q: num -> 1 (đúng) | 0 (sai)
-  const attempts = store.get('attempts', {});                 // setId -> attempt
-  const prefs = store.get('prefs', { shuffleQ: false });
-  const saveStats = () => store.set('stats', stats);
-  const saveAttempts = () => store.set('attempts', attempts);
-  const savePrefs = () => store.set('prefs', prefs);
-
-  // ------------------------------------------------------------ data model
-  const byNum = new Map(DATA.questions.map(q => [q.num, q]));
-  const sentence = s => { const t = s.trim().toLocaleLowerCase('vi'); return t.charAt(0).toLocaleUpperCase('vi') + t.slice(1); };
-  const plain = html => (html || '').replace(/<[^>]+>/g, '');
-
-  const chapters = DATA.chapters.map(c => ({
-    id: c.id,
-    title: sentence(c.title),
-    qs: DATA.questions.filter(q => q.chapter === c.id).map(q => q.num),
-  }));
-
-  const sets = [];
-  for (const ch of chapters) {
-    const n = ch.qs.length;
-    const parts = Math.max(1, Math.ceil(n / SET_SIZE));
-    const base = Math.floor(n / parts);
-    const extra = n % parts;
-    ch.sets = [];
-    let at = 0;
-    for (let p = 0; p < parts; p++) {
-      const len = base + (p < extra ? 1 : 0);
-      const qs = ch.qs.slice(at, at + len);
-      at += len;
-      const set = {
-        id: `c${ch.id}-b${p + 1}`, chapter: ch, index: p + 1, qs,
-        kicker: `Chương ${ch.id}`, title: `Bài ${p + 1}`,
-      };
-      ch.sets.push(set);
-      sets.push(set);
-    }
-  }
-  const setById = new Map(sets.map(s => [s.id, s]));
-
-  const wrongPool = () => DATA.questions.filter(q => stats.q[q.num] === 0).map(q => q.num);
-  const DYNAMIC = {
-    'on-tap': { id: 'on-tap', kicker: 'Ôn tập', title: 'Ôn câu sai', pool: wrongPool, dynamic: true },
-    'ngau-nhien': {
-      id: 'ngau-nhien', kicker: 'Tổng hợp', title: `Đề ngẫu nhiên ${RANDOM_SIZE} câu`, dynamic: true,
-      pool: () => shuffle(DATA.questions.map(q => q.num)).slice(0, RANDOM_SIZE),
+    move(from, to) {
+      try {
+        const raw = localStorage.getItem('tn:v1:' + from);
+        if (raw != null && localStorage.getItem('tn:v1:' + to) == null) localStorage.setItem('tn:v1:' + to, raw);
+        localStorage.removeItem('tn:v1:' + from);
+      } catch { /* private mode */ }
     },
   };
-  const findSet = id => setById.get(id) || DYNAMIC[id] || null;
 
-  // ------------------------------------------------------------ shuffling
+  // progress saved before the site had several subjects belonged to TTTC
+  store.move('stats', 'tttc:stats');
+  store.move('attempts', 'tttc:attempts');
+
+  const prefs = store.get('prefs', { shuffleQ: false });
+  const savePrefs = () => store.set('prefs', prefs);
+
+  // ------------------------------------------------------------ helpers
+  const plain = html => (html || '').replace(/<[^>]+>/g, '');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
   function shuffle(arr) {
     for (let i = arr.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -81,45 +48,106 @@
     return arr;
   }
 
-  // "Tất cả đều đúng", "Cả a và b"... only make sense in their original slot.
-  const PIN_RE = /tất cả|cả hai|đều (đúng|sai)|các (câu|ý|phương án|đáp án) trên|không có (câu|ý|phương án|đáp án)|^cả\s/i;
+  // ------------------------------------------------------------ data model
+  function buildSubject(raw) {
+    const S = {
+      id: raw.id, title: raw.title, short: raw.short, unit: raw.unit || 'Chương',
+      imgBase: raw.imgBase || '', questions: raw.questions,
+      byNum: new Map(raw.questions.map(q => [q.num, q])),
+      stats: store.get(`${raw.id}:stats`, { q: {}, sets: {} }),   // q: num -> 1 (đúng) | 0 (sai)
+      attempts: store.get(`${raw.id}:attempts`, {}),               // setId -> attempt
+    };
+    S.chapters = raw.chapters.map(c => ({
+      id: c.id, title: c.title,
+      qs: raw.questions.filter(q => q.chapter === c.id).map(q => q.num),
+    }));
+    S.sets = [];
+    for (const ch of S.chapters) {
+      const n = ch.qs.length;
+      const parts = Math.max(1, Math.ceil(n / SET_SIZE));
+      const base = Math.floor(n / parts);
+      const extra = n % parts;
+      ch.sets = [];
+      let at = 0;
+      for (let p = 0; p < parts; p++) {
+        const len = base + (p < extra ? 1 : 0);
+        const set = {
+          id: `c${ch.id}-b${p + 1}`, chapter: ch, index: p + 1, qs: ch.qs.slice(at, at + len),
+          kicker: `${S.unit} ${ch.id}`, title: `Bài ${p + 1}`,
+        };
+        at += len;
+        ch.sets.push(set);
+        S.sets.push(set);
+      }
+    }
+    S.setById = new Map(S.sets.map(s => [s.id, s]));
+    S.wrongPool = () => S.questions.filter(q => S.stats.q[q.num] === 0).map(q => q.num);
+    S.dynamic = {
+      'on-tap': { id: 'on-tap', kicker: 'Ôn tập', title: 'Ôn câu sai', dynamic: true, pool: S.wrongPool },
+      'ngau-nhien': {
+        id: 'ngau-nhien', kicker: 'Tổng hợp', title: `Đề ngẫu nhiên ${RANDOM_SIZE} câu`, dynamic: true,
+        pool: () => shuffle(S.questions.map(q => q.num)).slice(0, RANDOM_SIZE),
+      },
+    };
+    S.findSet = id => S.setById.get(id) || S.dynamic[id] || null;
+    S.saveStats = () => store.set(`${S.id}:stats`, S.stats);
+    S.saveAttempts = () => store.set(`${S.id}:attempts`, S.attempts);
+    return S;
+  }
+
+  const SUBJECTS = (window.QUIZ_SUBJECTS || []).map(buildSubject);
+  const subjectById = new Map(SUBJECTS.map(s => [s.id, s]));
+
+  // an option counts as right when it is the answer or reads exactly like it (duplicate options in the source)
+  function isRight(q, orig) {
+    if (orig === q.answer) return true;
+    const a = q.options[q.answer].html, b = q.options[orig].html;
+    return a != null && a === b;
+  }
+
+  // ------------------------------------------------------------ shuffling
+  // "Tất cả đều đúng", "Có 2 đáp án đúng"... only make sense in their original slot.
+  const PIN_RE = /tất cả|cả hai|cả \d|đều (đúng|sai)|các (câu|ý|phương án|đáp án|phát biểu) trên|không có (câu|ý|phương án|đáp án)|không (câu|ý|phương án|đáp án) nào|có \d+ (câu|ý|phương án|đáp án)|phương án khác|^cả\s/i;
   const LETTER_REF_RE = /(^|[\s(])[a-d]\s*(,|và|hoặc|&)\s*[a-d]\b/i;
 
   function optionOrder(q) {
     const idx = q.options.map((_, i) => i);
     const texts = q.options.map(o => plain(o.html));
-    if (texts.some(t => LETTER_REF_RE.test(t))) return idx;
+    if (q.fixed || texts.some(t => LETTER_REF_RE.test(t))) return idx;
     const pinned = texts.map(t => PIN_RE.test(t));
     const free = shuffle(idx.filter(i => !pinned[i]));
     let k = 0;
     return idx.map(i => (pinned[i] ? i : free[k++]));
   }
 
-  function newAttempt(set) {
-    let qs = set.dynamic ? set.pool() : set.qs.slice();
+  function newAttempt(S, set) {
+    const qs = set.dynamic ? set.pool() : set.qs.slice();
     if (prefs.shuffleQ && !set.dynamic) shuffle(qs);
     const att = {
       id: set.id, qs, idx: 0, ans: {}, done: false, started: Date.now(),
-      order: Object.fromEntries(qs.map(n => [n, optionOrder(byNum.get(n))])),
+      order: Object.fromEntries(qs.map(n => [n, optionOrder(S.byNum.get(n))])),
     };
-    attempts[set.id] = att;
-    saveAttempts();
+    S.attempts[set.id] = att;
+    S.saveAttempts();
     return att;
   }
 
-  const tally = att => {
+  const tally = (S, att) => {
     let ok = 0, bad = 0;
     for (const n of att.qs) {
       if (!(n in att.ans)) continue;
-      if (att.ans[n] === byNum.get(n).answer) ok++; else bad++;
+      if (isRight(S.byNum.get(n), att.ans[n])) ok++; else bad++;
     }
     return { ok, bad, skip: att.qs.length - ok - bad, total: att.qs.length };
   };
 
-  // ------------------------------------------------------------ helpers
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const subjectProgress = S => {
+    const done = Object.keys(S.stats.q).length;
+    const right = Object.values(S.stats.q).filter(v => v === 1).length;
+    return { done, right, wrong: done - right, total: S.questions.length };
+  };
 
+  // ------------------------------------------------------------ fragments
   const ICON = {
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
@@ -132,10 +160,10 @@
     list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
   };
 
-  function optionBody(opt, letter) {
+  function optionBody(S, opt, letter) {
     if (opt.img) {
       const w = Math.round(opt.size.w * IMG_SCALE);
-      return `<span class="formula-box"><img class="formula" src="assets/img/${opt.img}" width="${w}" alt="Công thức phương án ${letter}" loading="lazy"></span>`;
+      return `<span class="formula-box"><img class="formula" src="${S.imgBase}${opt.img}" width="${w}" alt="Công thức phương án ${letter}" loading="lazy"></span>`;
     }
     return opt.html;
   }
@@ -145,27 +173,53 @@
     return `<div class="${cls}" aria-hidden="true">${t.ok ? `<span class="m-ok" style="width:${w(t.ok)}"></span>` : ''}${t.bad ? `<span class="m-bad" style="width:${w(t.bad)}"></span>` : ''}${t.skip && cls === 'split' ? `<span class="m-skip" style="width:${w(t.skip)}"></span>` : ''}</div>`;
   }
 
-  // ------------------------------------------------------------ view: home
-  function renderHome() {
-    document.title = 'Trắc nghiệm Thị trường tài chính';
-    const total = DATA.questions.length;
-    const done = Object.keys(stats.q).length;
-    const right = Object.values(stats.q).filter(v => v === 1).length;
-    const wrong = done - right;
+  // ------------------------------------------------------------ view: subjects
+  function renderSubjects() {
+    document.title = 'Ôn trắc nghiệm';
+    $main.innerHTML = `
+      <div class="page enter">
+        <section class="intro">
+          <p class="eyebrow">Ôn trắc nghiệm</p>
+          <h1>Chọn môn học</h1>
+          <p class="lede">Mỗi môn chia thành nhiều bài ngắn theo chương. Chọn đáp án là biết đúng sai ngay, vị trí đáp án được đảo lại mỗi lần làm.</p>
+        </section>
+        <ul class="subjects">
+          ${SUBJECTS.map(S => {
+            const p = subjectProgress(S);
+            return `<li><a class="subject" href="#/${S.id}">
+              <span class="subject-mark" aria-hidden="true">${esc(S.short)}</span>
+              <span class="subject-body">
+                <h2>${esc(S.title)}</h2>
+                <span class="subject-meta">${p.total} câu · ${S.chapters.length} ${S.unit.toLowerCase()} · ${S.sets.length} bài</span>
+                <span class="subject-progress">${p.done ? `Đã làm <b>${p.done}</b>/${p.total} · đúng ${pct(p.right, p.done)}%` : 'Chưa làm câu nào'}</span>
+                ${meter({ ok: p.right, bad: p.wrong, skip: 0, total: p.total })}
+              </span>
+              <span class="chev">${ICON.chev}</span>
+            </a></li>`;
+          }).join('')}
+        </ul>
+      </div>`;
+  }
+
+  // ------------------------------------------------------------ view: subject home
+  function renderSubject(S) {
+    document.title = `${S.title} — Ôn trắc nghiệm`;
+    const p = subjectProgress(S);
+    const unit = S.unit.toLowerCase();
 
     const setTile = s => {
-      const att = attempts[s.id];
-      const best = stats.sets[s.id];
-      const first = byNum.get(s.qs[0]).num, last = byNum.get(s.qs[s.qs.length - 1]).num;
+      const att = S.attempts[s.id];
+      const best = S.stats.sets[s.id];
+      const first = s.qs[0], last = s.qs[s.qs.length - 1];
       let status = `<div class="set-status">${s.qs.length} câu · chưa làm</div>`;
       if (att && !att.done && Object.keys(att.ans).length) {
-        const t = tally(att);
+        const t = tally(S, att);
         status = `<div class="set-status"><span class="live">Đang làm · ${t.ok + t.bad}/${t.total}</span></div>${meter(t)}`;
       } else if (best) {
         status = `<div class="set-status">Lần gần nhất <b>${best.last}/${best.total}</b>${best.best > best.last ? ` · cao nhất ${best.best}` : ''}</div>
           ${meter({ ok: best.last, bad: best.total - best.last, skip: 0, total: best.total })}`;
       }
-      return `<li><a class="set" href="#/bai/${s.id}">
+      return `<li><a class="set" href="#/${S.id}/bai/${s.id}">
           <div class="set-top"><span class="set-name">${s.title}</span><span class="set-range">Câu ${first}–${last}</span></div>
           ${status}
         </a></li>`;
@@ -174,23 +228,23 @@
     $main.innerHTML = `
       <div class="page enter">
         <section class="intro">
-          <p class="eyebrow">Ngân hàng câu hỏi</p>
-          <h1>Thị trường tài chính</h1>
-          <p class="lede">${total} câu trắc nghiệm, chia thành ${sets.length} bài theo ${chapters.length} chương. Chọn đáp án là biết đúng sai ngay, vị trí đáp án được đảo lại mỗi lần làm.</p>
+          <a class="crumb" href="#/">${ICON.back}Tất cả môn</a>
+          <h1>${esc(S.title)}</h1>
+          <p class="lede">${p.total} câu trắc nghiệm, chia thành ${S.sets.length} bài theo ${S.chapters.length} ${unit}. Chọn đáp án là biết đúng sai ngay, vị trí đáp án được đảo lại mỗi lần làm.</p>
           <dl class="overview">
-            <div><dt>Đã làm</dt><dd>${done}<small> / ${total}</small></dd></div>
-            <div><dt>Tỉ lệ đúng</dt><dd>${done ? pct(right, done) + '%' : '—'}</dd></div>
-            <div><dt>Câu sai cần ôn</dt><dd>${wrong}</dd></div>
+            <div><dt>Đã làm</dt><dd>${p.done}<small> / ${p.total}</small></dd></div>
+            <div><dt>Tỉ lệ đúng</dt><dd>${p.done ? pct(p.right, p.done) + '%' : '—'}</dd></div>
+            <div><dt>Câu sai cần ôn</dt><dd>${p.wrong}</dd></div>
           </dl>
           <div class="quick">
-            <a class="quick-card is-wrong" href="#/bai/on-tap" ${wrong ? '' : 'aria-disabled="true" tabindex="-1"'}>
+            <a class="quick-card is-wrong" href="#/${S.id}/bai/on-tap" ${p.wrong ? '' : 'aria-disabled="true" tabindex="-1"'}>
               <span class="qc-icon">${ICON.target}</span>
-              <span><strong>Ôn câu sai</strong><span class="sub">${wrong ? `${wrong} câu bạn đang làm sai` : 'Chưa có câu sai nào'}</span></span>
+              <span><strong>Ôn câu sai</strong><span class="sub">${p.wrong ? `${p.wrong} câu bạn đang làm sai` : 'Chưa có câu sai nào'}</span></span>
               <span class="chev">${ICON.chev}</span>
             </a>
-            <a class="quick-card" href="#/bai/ngau-nhien">
+            <a class="quick-card" href="#/${S.id}/bai/ngau-nhien">
               <span class="qc-icon">${ICON.shuffle}</span>
-              <span><strong>Đề ngẫu nhiên</strong><span class="sub">${RANDOM_SIZE} câu trộn từ cả ${chapters.length} chương</span></span>
+              <span><strong>Đề ngẫu nhiên</strong><span class="sub">${RANDOM_SIZE} câu trộn từ cả ${S.chapters.length} ${unit}</span></span>
               <span class="chev">${ICON.chev}</span>
             </a>
           </div>
@@ -203,10 +257,10 @@
           </div>
         </section>
 
-        ${chapters.map(ch => `
+        ${S.chapters.map(ch => `
           <section class="chapter" aria-labelledby="ch-${ch.id}">
             <div class="chapter-head">
-              <span class="ch-no">Chương ${String(ch.id).padStart(2, '0')}</span>
+              <span class="ch-no">${esc(S.unit)} ${String(ch.id).padStart(2, '0')}</span>
               <h2 id="ch-${ch.id}">${esc(ch.title)}</h2>
               <span class="ch-meta">${ch.qs.length} câu · ${ch.sets.length} bài</span>
             </div>
@@ -221,24 +275,24 @@
   }
 
   // ------------------------------------------------------------ view: quiz
-  let quiz = null; // { set, att }
+  let quiz = null; // { S, set, att }
 
-  function startQuiz(id) {
-    const set = findSet(id);
-    if (!set) return go('#/');
-    let att = attempts[id];
+  function startQuiz(S, id) {
+    const set = S.findSet(id);
+    if (!set) return go(`#/${S.id}`);
+    let att = S.attempts[id];
     if (!att || att.done) {
-      if (set.dynamic && set.pool().length === 0) return renderEmpty(set);
-      att = newAttempt(set);
+      if (set.dynamic && set.pool().length === 0) return renderEmpty(S, set);
+      att = newAttempt(S, set);
     }
-    quiz = { set, att };
-    document.title = `${set.kicker} · ${set.title} — Trắc nghiệm TTTC`;
+    quiz = { S, set, att };
+    document.title = `${set.kicker} · ${set.title} — ${S.title}`;
 
     $main.innerHTML = `
       <div class="quiz-bar">
         <div class="quiz-bar-inner">
-          <a class="icon-btn" href="#/" aria-label="Về danh sách bài">${ICON.back}</a>
-          <div class="quiz-title"><div class="t1">${esc(set.kicker)}</div><div class="t2">${esc(set.title)}</div></div>
+          <a class="icon-btn" href="#/${S.id}" aria-label="Về danh sách bài">${ICON.back}</a>
+          <div class="quiz-title"><div class="t1">${esc(S.short)} · ${esc(set.kicker)}</div><div class="t2">${esc(set.title)}</div></div>
           <div class="tally" aria-label="Kết quả tạm thời">
             <span class="t-ok">${ICON.check}<span id="tally-ok">0</span><span class="sr">đúng</span></span>
             <span class="t-bad">${ICON.x}<span id="tally-bad">0</span><span class="sr">sai</span></span>
@@ -268,7 +322,7 @@
         <h2>Nộp bài?</h2>
         <p id="confirm-text"></p>
         <div class="actions">
-          <button class="btn" value="cancel" id="confirm-no" type="button">Làm tiếp</button>
+          <button class="btn" id="confirm-no" type="button">Làm tiếp</button>
           <button class="btn btn-primary" id="confirm-yes" type="button">Nộp bài</button>
         </div>
       </dialog>`;
@@ -288,22 +342,22 @@
   }
 
   function renderQuestion(animate = true) {
-    const { att } = quiz;
+    const { S, att, set } = quiz;
     const n = att.qs[att.idx];
-    const q = byNum.get(n);
+    const q = S.byNum.get(n);
     const order = att.order[n];
     const card = document.getElementById('qcard');
     card.innerHTML = `
       <div class="qmeta">
         <span class="qpos">Câu <b>${att.idx + 1}</b> / ${att.qs.length}</span>
-        <span>${quiz.set.dynamic ? `Chương ${q.chapter} · ` : ''}Câu gốc ${q.num}</span>
+        <span>${set.dynamic ? `${esc(S.unit)} ${q.chapter} · ` : ''}Câu gốc ${q.num}</span>
       </div>
-      <h2 class="stem" id="stem" tabindex="-1">${q.stem}</h2>
+      <div class="stem" id="stem">${q.stem}</div>
       <div class="options" role="group" aria-labelledby="stem">
         ${order.map((orig, i) => `
           <button class="opt" type="button" data-i="${i}">
             <span class="key">${LETTERS[i]}</span>
-            <span class="opt-text">${optionBody(q.options[orig], LETTERS[i])}</span>
+            <span class="opt-text">${optionBody(S, q.options[orig], LETTERS[i])}</span>
             <span class="mark"></span>
           </button>`).join('')}
       </div>
@@ -317,16 +371,16 @@
   }
 
   function paint() {
-    const { att } = quiz;
+    const { S, att } = quiz;
     const n = att.qs[att.idx];
-    const q = byNum.get(n);
+    const q = S.byNum.get(n);
     const order = att.order[n];
     const answered = n in att.ans;
     const chosen = att.ans[n];
 
     document.querySelectorAll('#qcard .opt').forEach((b, i) => {
       const orig = order[i];
-      const isAnswer = orig === q.answer;
+      const isAnswer = isRight(q, orig);
       const isPicked = answered && orig === chosen;
       b.disabled = answered;
       b.classList.toggle('is-correct', answered && isAnswer);
@@ -338,18 +392,20 @@
     });
 
     const fb = document.getElementById('feedback');
+    const note = answered && q.note === 'solved'
+      ? '<span class="fb-note">File gốc không đánh dấu đáp án câu này, đáp án được giải lại.</span>' : '';
     if (!answered) {
       fb.className = 'feedback';
       fb.innerHTML = '';
-    } else if (chosen === q.answer) {
+    } else if (isRight(q, chosen)) {
       fb.className = 'feedback ok';
-      fb.innerHTML = `${ICON.check}Chính xác.`;
+      fb.innerHTML = `<span class="fb-main">${ICON.check}Chính xác.</span>${note}`;
     } else {
       fb.className = 'feedback bad';
-      fb.innerHTML = `${ICON.x}Chưa đúng. Đáp án đúng là ${LETTERS[order.indexOf(q.answer)]}.`;
+      fb.innerHTML = `<span class="fb-main">${ICON.x}Chưa đúng. Đáp án đúng là ${LETTERS[order.indexOf(q.answer)]}.</span>${note}`;
     }
 
-    const t = tally(att);
+    const t = tally(S, att);
     document.getElementById('tally-ok').textContent = t.ok;
     document.getElementById('tally-bad').textContent = t.bad;
     document.getElementById('progress').style.width = `${pct(t.ok + t.bad, t.total)}%`;
@@ -360,7 +416,7 @@
 
     document.getElementById('qgrid').innerHTML = att.qs.map((num, i) => {
       const has = num in att.ans;
-      const ok = has && att.ans[num] === byNum.get(num).answer;
+      const ok = has && isRight(S.byNum.get(num), att.ans[num]);
       const cls = has ? (ok ? 'g-ok' : 'g-bad') : '';
       const state = has ? (ok ? 'đúng' : 'sai') : 'chưa làm';
       return `<button type="button" data-i="${i}" class="${cls}" aria-label="Câu ${i + 1}, ${state}" ${i === att.idx ? 'aria-current="true"' : ''}>${i + 1}</button>`;
@@ -368,24 +424,23 @@
   }
 
   function pick(i) {
-    const { att } = quiz;
+    const { S, att } = quiz;
     const n = att.qs[att.idx];
     if (n in att.ans) return;
-    const q = byNum.get(n);
     const orig = att.order[n][i];
     att.ans[n] = orig;
-    stats.q[n] = orig === q.answer ? 1 : 0;
-    saveAttempts();
-    saveStats();
+    S.stats.q[n] = isRight(S.byNum.get(n), orig) ? 1 : 0;
+    S.saveAttempts();
+    S.saveStats();
     paint();
     document.querySelector(`#qcard .opt[data-i="${i}"]`)?.focus({ preventScroll: true });
   }
 
   function goTo(i) {
-    const { att } = quiz;
+    const { S, att } = quiz;
     if (i < 0 || i >= att.qs.length || i === att.idx) return;
     att.idx = i;
-    saveAttempts();
+    S.saveAttempts();
     renderQuestion();
     const bar = document.querySelector('.quiz-bar');
     const top = document.getElementById('qcard').getBoundingClientRect().top;
@@ -401,8 +456,8 @@
   }
 
   function finish(confirmed) {
-    const { att, set } = quiz;
-    const t = tally(att);
+    const { S, att, set } = quiz;
+    const t = tally(S, att);
     if (!confirmed && t.skip > 0) {
       document.getElementById('confirm-text').textContent =
         `Bạn còn ${t.skip} câu chưa làm. Các câu này sẽ được tính là chưa trả lời.`;
@@ -412,22 +467,22 @@
     att.done = true;
     att.finished = Date.now();
     if (!set.dynamic) {
-      const prev = stats.sets[set.id];
-      stats.sets[set.id] = { last: t.ok, best: Math.max(t.ok, prev ? prev.best : 0), total: t.total, at: att.finished };
-      saveStats();
+      const prev = S.stats.sets[set.id];
+      S.stats.sets[set.id] = { last: t.ok, best: Math.max(t.ok, prev ? prev.best : 0), total: t.total, at: att.finished };
+      S.saveStats();
     }
-    saveAttempts();
-    go(`#/ket-qua/${set.id}`);
+    S.saveAttempts();
+    go(`#/${S.id}/ket-qua/${set.id}`);
   }
 
   // ------------------------------------------------------------ view: result
-  function renderResult(id) {
-    const set = findSet(id);
-    const att = attempts[id];
-    if (!set || !att || !att.done) return go('#/');
+  function renderResult(S, id) {
+    const set = S.findSet(id);
+    const att = S.attempts[id];
+    if (!set || !att || !att.done) return go(`#/${S.id}`);
     quiz = null;
-    document.title = `Kết quả ${set.title} — Trắc nghiệm TTTC`;
-    const t = tally(att);
+    document.title = `Kết quả ${set.title} — ${S.title}`;
+    const t = tally(S, att);
     const p = pct(t.ok, t.total);
     const verdict =
       p >= 90 ? 'Rất tốt, gần như tuyệt đối.' :
@@ -435,20 +490,20 @@
       p >= 50 ? 'Ở mức trung bình, nên ôn lại phần này rồi làm lại.' :
       'Cần ôn thêm. Đọc kỹ các câu sai bên dưới rồi làm lại bài.';
 
-    const idx = sets.indexOf(set);
-    const next = idx >= 0 ? sets[idx + 1] : null;
-    const missed = att.qs.filter(n => att.ans[n] !== byNum.get(n).answer);
+    const idx = S.sets.indexOf(set);
+    const next = idx >= 0 ? S.sets[idx + 1] : null;
+    const missed = att.qs.filter(n => !(n in att.ans) || !isRight(S.byNum.get(n), att.ans[n]));
 
     const answerLine = (cls, label, q, orig) => {
       if (orig == null) return `<div class="ri-line none"><span class="lbl">${label}</span><span class="val">Chưa trả lời</span></div>`;
       const pos = att.order[q.num].indexOf(orig);
-      return `<div class="ri-line ${cls}"><span class="lbl">${label}</span><span class="val"><b>${LETTERS[pos]}.</b> ${optionBody(q.options[orig], LETTERS[pos])}</span></div>`;
+      return `<div class="ri-line ${cls}"><span class="lbl">${label}</span><span class="val"><b>${LETTERS[pos]}.</b> ${optionBody(S, q.options[orig], LETTERS[pos])}</span></div>`;
     };
 
     $main.innerHTML = `
       <div class="page page-narrow enter">
         <section class="result-head" aria-labelledby="res-title">
-          <p class="eyebrow" id="res-title">${esc(set.kicker)} · ${esc(set.title)} — Kết quả</p>
+          <p class="eyebrow" id="res-title">${esc(S.short)} · ${esc(set.kicker)} · ${esc(set.title)} — Kết quả</p>
           <div class="score" aria-label="${t.ok} trên ${t.total} câu đúng"><span class="big">${t.ok}</span><span class="of">/${t.total}</span></div>
           <p class="verdict">Đúng ${p}% số câu. ${verdict}</p>
           ${meter(t, 'split')}
@@ -459,8 +514,8 @@
           </ul>
           <div class="actions">
             <button class="btn btn-primary" id="btn-redo" type="button">${ICON.redo}Làm lại bài này</button>
-            ${next ? `<a class="btn" href="#/bai/${next.id}">${esc(next.kicker)} · ${esc(next.title)}${ICON.next}</a>` : ''}
-            <a class="btn btn-ghost" href="#/">${ICON.list}Danh sách bài</a>
+            ${next ? `<a class="btn" href="#/${S.id}/bai/${next.id}">${esc(next.kicker)} · ${esc(next.title)}${ICON.next}</a>` : ''}
+            <a class="btn btn-ghost" href="#/${S.id}">${ICON.list}Danh sách bài</a>
           </div>
         </section>
         ${missed.length ? `
@@ -469,7 +524,7 @@
             <p>Thứ tự A–D theo đúng lần làm vừa rồi.</p>
             <ol class="review-list">
               ${missed.map(n => {
-                const q = byNum.get(n);
+                const q = S.byNum.get(n);
                 return `<li class="review-item">
                   <div class="ri-meta">Câu ${att.qs.indexOf(n) + 1} · câu gốc ${q.num}</div>
                   <div class="ri-stem">${q.stem}</div>
@@ -484,36 +539,47 @@
       </div>`;
 
     document.getElementById('btn-redo').addEventListener('click', () => {
-      delete attempts[id];
-      saveAttempts();
-      go(`#/bai/${id}`);
+      delete S.attempts[id];
+      S.saveAttempts();
+      go(`#/${S.id}/bai/${id}`);
     });
   }
 
-  function renderEmpty(set) {
+  function renderEmpty(S, set) {
     quiz = null;
     $main.innerHTML = `
       <div class="page page-narrow enter">
         <div class="empty">
           <p class="eyebrow">${esc(set.kicker)}</p>
           <p style="margin-top:8px">Hiện chưa có câu nào làm sai để ôn.</p>
-          <a class="btn btn-primary" href="#/">Về danh sách bài</a>
+          <a class="btn btn-primary" href="#/${S.id}">Về danh sách bài</a>
         </div>
       </div>`;
   }
 
   // ------------------------------------------------------------ routing
+  // #/                       -> chọn môn
+  // #/<môn>                  -> danh sách bài
+  // #/<môn>/bai/<bài>        -> làm bài
+  // #/<môn>/ket-qua/<bài>    -> kết quả
   function go(hash) {
     if (location.hash === hash) route();
     else location.hash = hash;
   }
 
   function route() {
-    const [, view, id] = (location.hash || '#/').split('/');
-    document.body.dataset.view = view === 'bai' && id ? 'quiz' : view || 'home';
-    if (view === 'bai' && id) startQuiz(decodeURIComponent(id));
-    else if (view === 'ket-qua' && id) renderResult(decodeURIComponent(id));
-    else { quiz = null; renderHome(); }
+    const parts = (location.hash || '#/').replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+    // links from before the site had several subjects: #/bai/<id>, #/ket-qua/<id>
+    if ((parts[0] === 'bai' || parts[0] === 'ket-qua') && parts[1]) return go(`#/tttc/${parts[0]}/${parts[1]}`);
+
+    const S = subjectById.get(parts[0]);
+    const view = S ? (parts[1] === 'bai' && parts[2] ? 'quiz' : parts[1] === 'ket-qua' && parts[2] ? 'result' : 'subject') : 'home';
+    document.body.dataset.view = view;
+    quiz = null;
+    if (view === 'quiz') startQuiz(S, parts[2]);
+    else if (view === 'result') renderResult(S, parts[2]);
+    else if (view === 'subject') renderSubject(S);
+    else renderSubjects();
     window.scrollTo(0, 0);
   }
 

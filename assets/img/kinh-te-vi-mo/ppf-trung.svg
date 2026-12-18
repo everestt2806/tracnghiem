@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 380" font-family="system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif" font-size="14" fill="#000">
+<path d="M64,8 V320 H508" fill="none" stroke="#000" stroke-width="1.5"/>
+<line x1="124" y1="320" x2="124" y2="325" stroke="#000"/><text x="124" y="342" text-anchor="middle">10</text>
+<line x1="184" y1="320" x2="184" y2="325" stroke="#000"/><text x="184" y="342" text-anchor="middle">20</text>
+<line x1="244" y1="320" x2="244" y2="325" stroke="#000"/><text x="244" y="342" text-anchor="middle">30</text>
+<line x1="304" y1="320" x2="304" y2="325" stroke="#000"/><text x="304" y="342" text-anchor="middle">40</text>
+<line x1="364" y1="320" x2="364" y2="325" stroke="#000"/><text x="364" y="342" text-anchor="middle">50</text>
+<line x1="424" y1="320" x2="424" y2="325" stroke="#000"/><text x="424" y="342" text-anchor="middle">60</text>
+<line x1="484" y1="320" x2="484" y2="325" stroke="#000"/><text x="484" y="342" text-anchor="middle">70</text>
+<line x1="59" y1="260" x2="64" y2="260" stroke="#000"/><text x="54" y="265" text-anchor="end">10</text>
+<line x1="59" y1="200" x2="64" y2="200" stroke="#000"/><text x="54" y="205" text-anchor="end">20</text>
+<line x1="59" y1="140" x2="64" y2="140" stroke="#000"/><text x="54" y="145" text-anchor="end">30</text>
+<line x1="59" y1="80" x2="64" y2="80" stroke="#000"/><text x="54" y="85" text-anchor="end">40</text>
+<line x1="59" y1="20" x2="64" y2="20" stroke="#000"/><text x="54" y="25" text-anchor="end">50</text>
+<text x="508" y="366" text-anchor="end" font-weight="600">Trứng</text>
+<text x="74" y="12" font-weight="600">Thịt xông khói</text>
+<path d="M64.0,80.0 C94.0,85.0 194.0,90.0 244.0,110.0 C294.0,130.0 334.0,165.0 364.0,200.0 C394.0,235.0 414.0,300.0 424.0,320.0" fill="none" stroke="#000" stroke-width="2.2"/>
+<circle cx="64" cy="80" r="4.5"/><text x="74" y="70" font-weight="700">A</text>
+<circle cx="244" cy="110" r="4.5"/><text x="250" y="98" font-weight="700">B</text>
+<circle cx="364" cy="200" r="4.5"/><text x="374" y="194" font-weight="700">C</text>
+<circle cx="424" cy="320" r="4.5"/><text x="432" y="310" font-weight="700">D</text>
+<circle cx="244" cy="200" r="4.5"/><text x="252" y="190" font-weight="700">E</text>
+<circle cx="364" cy="110" r="4.5"/><text x="372" y="100" font-weight="700">F</text>
+</svg>
